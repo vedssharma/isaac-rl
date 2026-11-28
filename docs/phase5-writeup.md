@@ -10,6 +10,8 @@ Status:
 - [x] Write-up videos of the final policy (§2)
 - [x] README ([../README.md](../README.md))
 - [x] Model card on Hugging Face and a W&B report (§3)
+- [x] The Phase 2 ablations, deferred to here: no proximity shaping, no curriculum, ring resolution; 3 seeds each (§4,
+  [ablations.md](ablations.md))
 
 ## 1. The benchmark
 
@@ -110,3 +112,64 @@ Cost: about $1.02 for the recording box.
   condition, the teacher's and the students' training curves, and the lessons. Each run set is filtered by run ID,
   checked to select exactly its policy's three seeds (one earlier failed `p4-distill-gru-dr-s42` run shares a name).
   The report is visible to whoever can see the W&B project; it is not public.
+
+## 4. Ablations
+
+PLAN.md's Phase 2 ablations, which Phase 2 left partly done and moved here: (a) no proximity shaping, (b) no
+curriculum, (c) the number of lidar rays, and (d) 3 seeds of each. Each is the final teacher
+(`p3-teacher-heading-alt`: 4 nearest obstacles, heading and soft-ceiling terms) with one setting changed, trained
+1500 iterations, and evaluated on held-out levels 5, 7 and 9 exactly like the benchmark (test seed 1001, 60 layouts,
+1000 episodes, collision radius 0.1 m). The baseline is the benchmark's teacher (§1), so it needed no new runs.
+`scripts/ablation_table.py` writes [ablations.md](ablations.md), which lists the W&B runs.
+
+| Variant | L5 success | L7 success | L9 success | L5 collisions | L9 collisions | Time-outs, L7 · L9 | Δ L5 success |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Baseline: the benchmark teacher | 93.4 ± 2.5 | 81.4 ± 5.0 | 58.1 ± 15.5 | 6.4 ± 2.4 | 41.6 ± 15.7 | 0/0/0 · 0/0/0 |  |
+| (a) No proximity shaping | 91.0 ± 8.4 | 71.2 ± 57.9 | 46.7 ± 68.6 | 8.2 ± 9.1 | 35.9 ± 13.0 | 0/36/0 · 0/49/0 | -2.4 |
+| (b) No curriculum | 95.5 ± 2.1 | 86.3 ± 9.4 | 64.6 ± 17.5 | 3.8 ± 1.7 | 34.0 ± 14.1 | 0/0/0 · 0/0/0 | +2.0 |
+| (c) Coarser ring, 20° | 89.3 ± 15.0 | 66.3 ± 67.7 | 39.0 ± 69.4 | 10.7 ± 15.0 | 34.4 ± 17.2 | 46/0/0 · 41/0/37 | -4.1 |
+| (c) Finer ring, 5° | 89.9 ± 5.4 | 80.0 ± 5.4 | 56.3 ± 3.4 | 9.4 ± 3.8 | 42.2 ± 5.5 | 0/0/0 · 0/0/0 | -3.5 |
+
+Time-outs are per seed (s42/s1/s2, % of episodes): the episode ran out of time without hitting anything, so the drone
+stalled. Mean speed in those runs is 1.5–1.8 m/s against 2.6–2.8 m/s for the rest.
+
+1. **No single change beats the baseline, except dropping the curriculum.** Random fixed levels score at least as
+   well as the curriculum on every seed and level: 95.5% against 93.4% at level 5, 64.6% against 58.1% at level 9,
+   with fewer collisions. The level-5 intervals overlap, so "the curriculum isn't needed for this teacher" is the
+   safe reading, not "it hurts". A possible reason, not tested: the curriculum ends with most envs on level 9
+   (57–87% across the baseline's three seeds), so it trains little on the middle levels, where random levels keep a
+   uniform mix.
+2. **The proximity term isn't what keeps collisions down.** Without it, level-5 collisions are 8.2% against 6.4%,
+   within noise, which agrees with Phase 2 §6's sweep. But one seed of three (s1) stalls on 36% of level-7 and 49%
+   of level-9 episodes. That is weak evidence, one seed, that the term helps a policy learn to keep moving in dense
+   clutter.
+3. **A coarser ring (20°) is the worst variant.** Two seeds of three stall at level 9 (41% and 37% of episodes), one
+   of them at level 7 too, and level-5 collisions rise to 10.7%.
+4. **A finer ring (5°) doesn't help.** It is consistent across seeds but 3.5 points lower at level 5 (89.9% ± 5.4)
+   with more collisions (9.4%). That agrees with Phase 2 §9, where the 5° ring hit poles exactly as often as the 10°
+   one. A plausible reason, not tested: the exact positions of the 4 nearest obstacles are already an input, so finer
+   ray spacing adds little.
+5. **Means hide stalling.** The wide intervals for (a) and (c, 20°) come from a seed that stalls, not from more
+   crashes, which is why the table shows time-outs per seed. The baseline, (b) and (c, 5°) never stall.
+
+So the baseline's 10° ring and proximity term hold up, and the curriculum can go. The students weren't retrained:
+the benchmark teacher stays the teacher.
+
+**Launcher problems found on the way**, all fixed on this branch:
+- **Installs failing on an unrelated apt source.** Two boxes, then a third, failed the Isaac Sim install because
+  `apt-get update` failed on InfluxData's repository (a mirror mid-sync) that the box image includes. Nothing we
+  install comes from it; `install_isaac.sh` now carries on when `apt-get update` fails, and the install step that
+  follows still fails loudly if the Ubuntu indexes are missing.
+- **Verification racing W&B.** The no-curriculum s42 run trained fine, but W&B still said `running` a second after
+  it exited, so verification failed and its evaluations were skipped. `launch.py` now waits up to 2 minutes for the
+  run to finish on W&B. Its evaluations were run afterwards with `--script play`.
+- **`brev delete` failing intermittently** (API errors) left four finished boxes up for about 20 minutes. I deleted
+  them by hand; the launcher retries every ~11 minutes on its own.
+- **An AWS box that never answered ssh** (no-proximity s2): the launcher gave up after 40 minutes, as designed.
+- **An orphaned box.** The rerun of that seed was creating its box when the Claude Code session ended. The launcher
+  died with the session and the box sat idle for 17.5 hours until `reap.py` found it. The next rerun ran under
+  `nohup`, so it would have survived the session.
+
+Cost: about $59. The 12 ablations and their evaluations took about $19 ($16.38 recorded by the launcher, plus about
+$3 for two runs whose cost wasn't recorded). The AWS box that never answered took about $3 more. The orphaned box
+took about $38 (17.5 h at $2.18/h), the biggest single waste of the project.
