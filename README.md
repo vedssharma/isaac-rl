@@ -9,7 +9,9 @@ camera and its own motion sensors. All training ran on rented GPUs (NVIDIA Brev)
 (mass, thrust, motor lag, latency, wind, sensor noise) keeps **82–84%** when all of those are randomized at once,
 where the unrandomized policy falls to 54%.
 
-See [PLAN.md](PLAN.md) for the original plan and goals, and the phase notes below for everything that happened.
+Checkpoints and the model card: [Hugging Face](https://huggingface.co/vedssharma/isaac-rl-drone-nav). Training curves and the benchmark per run: the
+[W&B report](https://forge.coreweave.com/vedssharma1/isaac-rl/reports/isaac-rl:-a-quadrotor-that-flies-through-clutter-from-depth-alone--VmlldzoxODM2NDEwMQ==) (on the project's W&B server). See [PLAN.md](PLAN.md) for the original plan and goals, and the
+phase notes below for everything that happened.
 
 ![The Phase 4 policy on a held-out level-5 map, one frame every 2 s: chase camera, with the depth image it flies from in the top-right corner](docs/images/p5-final-l5.png)
 
@@ -62,6 +64,21 @@ What the numbers say:
 - **Level 9 (0.6 m gaps, 12 obstacles per 100 m²) is not solved** by any policy, and **thin poles (3–6 cm)** remain
   the main cause of collisions everywhere: they are only 1–3 pixels wide in the depth image a second before impact.
 
+**Ablations of the teacher** (3 seeds each, same held-out evaluation; [docs/ablations.md](docs/ablations.md),
+[Phase 5 §4](docs/phase5-writeup.md)):
+
+| Teacher variant | L5 success | L9 success | Seeds that stall at L7–L9 |
+|---|---:|---:|---:|
+| Baseline (10° lidar ring, proximity shaping, curriculum) | 93.4 ± 2.5 | 58.1 ± 15.5 | 0 of 3 |
+| No proximity shaping | 91.0 ± 8.4 | 46.7 ± 68.6 | 1 of 3 |
+| No curriculum (random fixed levels) | 95.5 ± 2.1 | 64.6 ± 17.5 | 0 of 3 |
+| Coarser ring (20°) | 89.3 ± 15.0 | 39.0 ± 69.4 | 2 of 3 |
+| Finer ring (5°) | 89.9 ± 5.4 | 56.3 ± 3.4 | 0 of 3 |
+
+The 10° ring and the proximity term hold up; the curriculum turned out not to be needed for this teacher. Removing
+proximity shaping or coarsening the ring mostly makes some seeds *stall* in dense clutter (time-outs on 36–49% of
+episodes) rather than crash more.
+
 ## Lessons
 
 - **A privileged teacher must be imitable from the student's viewpoint.** The first teacher's 360° sensing let it fly
@@ -109,16 +126,17 @@ source/drone_nav/drone_nav/   Isaac Lab extension
   sensors/depth.py               pinhole geometry and the depth noise model
   policies/depth_student.py      the CNN (+ GRU) student and DAgger helpers
   mdp/                           rewards, randomization, curriculum, geometry
-scripts/                      train.py, distill.py, play.py, check_depth.py, benchmark_table.py, plot_failures.py,
-                              compose_video.py; brev/ launch.py and reap.py
+scripts/                      train.py, distill.py, play.py, check_depth.py, benchmark_table.py, ablation_table.py,
+                              plot_failures.py, compose_video.py, wandb_report.py; brev/ launch.py and reap.py
 docs/                         one note per phase, the benchmark, setup
 ```
 
 ## Cost
 
-About 130 launches on rented L40S GPUs (Nebius, Crusoe; $1.74–2.18 per hour), roughly **$140** in all: $105 recorded
-by the launcher plus boxes that ran unrecorded (one orphaned for 15 hours when a session ended mid-run). Phases 2–4
-took nearly all of it.
+About 150 launches on rented L40S GPUs (Nebius, Crusoe; $1.74–2.18 per hour), roughly **$200** in all: about $120
+recorded by the launcher plus boxes that ran unrecorded. Two of those were orphaned when a Claude Code session ended
+mid-run (15 h and 17.5 h, about $70 together): the launcher dies with the session, so run `scripts/brev/reap.py`
+at the start of every session, or start launches under `nohup`. Phases 2–4 took most of the rest.
 
 ## Progress notes
 
@@ -127,4 +145,5 @@ took nearly all of it.
 - [Phase 2: obstacles and the privileged teacher](docs/phase2-obstacles.md)
 - [Phase 3: the depth student](docs/phase3-depth-student.md)
 - [Phase 4: robustness](docs/phase4-robustness.md)
-- [Phase 5: the benchmark and write-up videos](docs/phase5-writeup.md); the table: [benchmark.md](docs/benchmark.md)
+- [Phase 5: the benchmark, write-up videos and ablations](docs/phase5-writeup.md); the tables:
+  [benchmark.md](docs/benchmark.md), [ablations.md](docs/ablations.md)
