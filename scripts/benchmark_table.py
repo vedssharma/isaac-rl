@@ -25,12 +25,14 @@ sys.path.insert(0, str(REPO_ROOT / "scripts"))
 import wandb_summary  # noqa: E402
 
 # (label, description, {seed: W&B run id}).
-# Docs: phase3-depth-student.md (§6.1, §9, §10.1), phase4-robustness.md §5.1.
+# Docs: phase3-depth-student.md (§6.1, §9, §10.1), phase4-robustness.md §5.1, phase5-writeup.md §5.
 POLICIES = [
     ("Teacher (privileged)", "lidar ring + 4 nearest obstacles, heading and soft-ceiling terms",
      {"42": "vam5p6dd", "1": "56j6n22n", "2": "arrqs6y5"}),
     ("Depth student, feed-forward", "CNN + MLP, distilled from the heading teacher",
      {"42": "jziy8wep", "1": "sfzu8umn", "2": "nqbifc1z"}),
+    ("Depth policy, PPO end-to-end", "the feed-forward student's CNN + MLP trained with PPO from depth, privileged "
+     "critic (PLAN.md Option B, Phase 5 §5)", {"42": "60v853ut", "1": "xrolckrc", "2": "y6byjvr5"}),
     ("Depth student, GRU", "CNN + GRU, distilled from the teacher above (Phase 3 result)",
      {"42": "uke1cqz8", "1": "x5bl74jf", "2": "gik2yxvq"}),
     ("Depth student, GRU, randomized", "trained under domain randomization (Phase 4 result)",

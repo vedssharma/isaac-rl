@@ -12,6 +12,8 @@ Status:
 - [x] Model card on Hugging Face and a W&B report (§3)
 - [x] The Phase 2 ablations, deferred to here: no proximity shaping, no curriculum, ring resolution; 3 seeds each (§4,
   [ablations.md](ablations.md))
+- [x] PLAN.md's Option B, end-to-end PPO from depth with a privileged critic, against DAgger (§5)
+- [x] Phase 0 leftovers: the base image (decided against) and memory at 4096 depth envs (§5)
 
 ## 1. The benchmark
 
@@ -173,3 +175,67 @@ the benchmark teacher stays the teacher.
 Cost: about $59. The 12 ablations and their evaluations took about $19 ($16.38 recorded by the launcher, plus about
 $3 for two runs whose cost wasn't recorded). The AWS box that never answered took about $3 more. The orphaned box
 took about $38 (17.5 h at $2.18/h), the biggest single waste of the project.
+
+## 5. Option B: end-to-end PPO from depth
+
+PLAN.md Phase 3 listed two ways to get a depth policy: (A) distil the privileged teacher with DAgger, which Phase 3
+did, and (B) train the depth policy directly with PPO, giving the critic privileged observations. Phase 3 skipped B.
+
+**Setup** (commit `a86c093`). `drone_nav/policies/actor_critic_depth.py` adds `ActorCriticDepth`, a subclass of
+RSL-RL's `ActorCritic`:
+- **Actor:** the feed-forward DAgger student's network: a CNN on the 48 × 64 depth image, a running normalizer on
+  the 18 goal/motion inputs (not on the pixels), and an MLP. So A and B differ in the training method only.
+- **Critic:** an MLP on the env's `teacher` observation (lidar ring and the 4 nearest obstacles), mapped through
+  RSL-RL's `obs_groups`. Only training needs it, so the policy still flies from depth alone.
+- RSL-RL's runner looks up policy classes by name in its own module, and importing the module registers the class
+  there. `play.py` therefore evaluates these checkpoints unchanged. `distill.py`, which builds the frozen teacher from
+  the same depth-task config, now pins the teacher to the plain `ActorCritic`.
+- CPU tests (`tests/test_actor_critic_depth.py`) run real RSL-RL PPO updates through it and check that the CNN and
+  the critic both learn, that the pixels aren't normalized, and that checkpoints reload exactly.
+
+**Training:** the teacher's reward terms (heading, soft ceiling, collision radius 0.15 m) and its curriculum, 4096
+envs, 3000 iterations (twice the teacher's 1500), 3 seeds: `p5-optb-s42/s1/s2`. An iteration takes 3.7 s, so a run
+trains for about 3.1 h. The benchmark's six evaluations followed each run, under the benchmark's names, so the policy
+is now a row of [benchmark.md](benchmark.md).
+
+**Results** (success %, held-out maps, 1000 episodes per cell; the feed-forward DAgger student is the like-for-like
+comparison):
+
+| Policy | L1 | L3 | L5 | L7 | L9 | L5 randomized |
+|---|---:|---:|---:|---:|---:|---:|
+| DAgger student, feed-forward (A) | 95.5 ± 15.0 | 97.6 ± 1.2 | 92.9 ± 6.3 | 88.2 ± 8.1 | 69.5 ± 31.1 | 41.7 ± 28.9 |
+| PPO end-to-end (B) | 98.0 ± 3.8 | 92.6 ± 12.2 | 75.4 ± 60.2 | 59.7 ± 91.8 | 31.7 ± 71.4 | 16.2 ± 45.8 |
+| (B) seed 42 | 99.1 | 95.1 | 89.3 | 77.4 | 38.9 | 12.4 |
+| (B) seed 1 | 98.7 | 95.8 | 89.4 | 84.4 | 56.1 | 36.3 |
+| (B) seed 2 | 96.3 | 87.0 | 47.4 | 17.2 | 0.0 | 0.0 |
+
+1. **DAgger wins.** With the same network, the distilled student is better at every level from 3 up and more
+   consistent. Even B's two good seeds (89% at level 5) trail it, and they trail by more at level 9 (39–56% against
+   69.5%).
+2. **One seed of three fails** by flying into the ground: seed 2 ends 13.5% of level-5 episodes too low (75% under
+   randomization) and has 40% collisions. It had the habit throughout training (7–12% of episodes too low).
+3. **Exploration collapses early.** The policy's action noise falls from 1.0 to 0.02–0.04 by about iteration 1500,
+   and the curriculum stops climbing there: it ends at mean levels 5.8–7.1, where the teacher ends with 57–87% of envs
+   on level 9. A likely cause, not tested: the config has no entropy bonus (`entropy_coef = 0`, the teacher's
+   setting), which a policy with a CNN to learn may need. Training longer wouldn't help much on these curves.
+4. **Neither A nor B was trained under randomization.** B drops further (12–36% for its two good seeds against
+   41.7% for A), so the privileged critic doesn't make up for the lack of randomization.
+5. **Cost:** B took $5.70–7.70 per seed. The DAgger path was about $2.50–4 per seed for the teacher and the student
+   together (Phase 3 launch records). So A is better, more reliable and cheaper here.
+
+So Phase 3's choice of distillation stands. The first thing to try with B would be an entropy bonus (and possibly a
+per-action noise floor), not a longer run.
+
+**Phase 0 leftovers.**
+- **Base image: decided against.** PLAN.md §3.2 planned a prebuilt Docker image for run boxes. Every box instead
+  installs Isaac Sim and Isaac Lab from pip (`install_isaac.sh`), which takes about 4 minutes (about $0.14 at $2.18/h;
+  e.g. `p5-abl-nocurr-s2`: 01:21:22 → 01:25:18). With the runs this project has left, an image would save a few
+  dollars and add a registry to maintain.
+- **Measurements.** Throughput is recorded per phase (Phase 0 §5: about 390k env-steps/s for the built-in
+  quadcopter; Phase 3 §1: 56k env-steps/s for the depth task at 1024 envs). Option B adds a memory figure: training at
+  4096 depth envs with the CNN used 23.7 GB of the L40S's 46 GB (`nvidia-smi` during `p5-optb-s42`).
+- The Phase 0 reading list is the user's own, so it stays open in PLAN.md.
+
+Cost of this section: about $21.30 ($20.13 for the three runs and their evaluations, $1.22 for the smoke run and its
+`play.py` check). All three launches ran under `nohup`, and the session ended while they were running. They finished
+and deleted their own boxes.
