@@ -220,9 +220,12 @@ Each phase ends with a **demo video + W&B report**. Don't move on until the exit
 
 ### Phase 0 — Setup and RL basics (week 1)
 - [ ] Read: *Spinning Up* (intro + PPO), and Sutton & Barto ch. 1–3 & 13 (skim)
-- [ ] Create a Brev account, add a limited amount of credit, create an API key
-- [ ] Set up the dev box and build the base image (§3.2). Record start-up time, steps/s and VRAM for 1k/4k/8k envs
-- [ ] Run the built-in `Isaac-Quadcopter-Direct-v0` with RSL-RL headless on Brev; get W&B logging working
+- [x] Create a Brev account, add a limited amount of credit, create an API key (docs/setup.md)
+- [x] Set up the dev box (`isaac-rl-video`). **Base image: decided against** (docs/phase5-writeup.md §5): every run
+      box installs Isaac Sim + Isaac Lab from pip in about 4 min (~$0.14), so an image would save little. Throughput
+      and memory are recorded per phase instead (docs/phase0-train-wrapper-and-video.md §5, docs/phase3-depth-student.md §1, docs/phase5-writeup.md §5)
+- [x] Run the built-in `Isaac-Quadcopter-Direct-v0` with RSL-RL headless on Brev; get W&B logging working
+      (docs/phase0-train-wrapper-and-video.md)
 - [x] Write `launch.py` v0: create instance → run → upload → delete (`scripts/brev/launch.py`, `reap.py`)
 - **Exit:** the built-in quadcopter task trains to convergence from one local command, and the checkpoint is on W&B/HF.
 
@@ -247,7 +250,8 @@ Each phase ends with a **demo video + W&B report**. Don't move on until the exit
 - [x] CNN encoder (docs/phase3-depth-student.md §3)
 - [x] **Option A — Teacher→student distillation (DAgger):** roll out the student, label actions with the frozen
       teacher, and train with supervised loss. This is usually fastest and most stable.
-- [ ] **Option B — End-to-end PPO from depth** with an asymmetric critic. Compare against A; it's a good write-up result.
+- [x] **Option B — End-to-end PPO from depth** with an asymmetric critic. Compare against A (docs/phase5-writeup.md §5:
+      A wins; B reaches 75.4% ± 60.2 at level 5 over 3 seeds, one of which fails, against 92.9% for A with the same network)
 - [x] Add a GRU memory (docs/phase3-depth-student.md §10–10.1): 94.6% ± 0.4 over 3 seeds, the best and most
       consistent students; it fixes stalling at walls whose door is out of view on 2 seeds of 3
 - **Exit (G3):** ≥ 85% success at difficulty 5 from depth only. **Met 2026-11-20: 93.4% ± 2.6 over 3 seeds (worst

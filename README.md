@@ -46,6 +46,7 @@ mean over 3 seeds ± 95% CI. "L5 randomized": level 5 with every Phase 4 randomi
 |---|---:|---:|---:|---:|---:|---:|
 | Teacher (privileged: lidar + nearest obstacles) | 98.6 ± 2.1 | 97.1 ± 1.0 | 93.4 ± 2.5 | 81.4 ± 5.0 | 58.1 ± 15.5 | 50.8 ± 8.6 |
 | Depth student, feed-forward | 95.5 ± 15.0 | 97.6 ± 1.2 | 92.9 ± 6.3 | 88.2 ± 8.1 | 69.5 ± 31.1 | 41.7 ± 28.9 |
+| Depth policy, PPO end-to-end (no teacher; privileged critic) | 98.0 ± 3.8 | 92.6 ± 12.2 | 75.4 ± 60.2 | 59.7 ± 91.8 | 31.7 ± 71.4 | 16.2 ± 45.8 |
 | **Depth student, GRU** (Phase 3) | **99.7 ± 0.5** | **98.4 ± 0.7** | **94.5 ± 0.7** | 87.8 ± 4.4 | 70.4 ± 9.7 | 54.2 ± 18.9 |
 | **Depth student, GRU, randomized** (Phase 4) | 99.0 ± 2.5 | 97.8 ± 2.4 | 92.9 ± 3.5 | 84.5 ± 4.7 | 61.2 ± 25.5 | **81.9 ± 16.9** |
 
@@ -58,6 +59,9 @@ What the numbers say:
 - **The depth students match their privileged teacher** at levels 1–5 and beat it at 7–9, although they see 90°
   ahead instead of 360° around. A plausible reason, not tested: imitation averages away some of the teacher's
   riskier moves.
+- **Distilling a privileged teacher beats training from pixels directly.** The same CNN + MLP trained end to end
+  with PPO (and a critic that sees the privileged inputs) reaches 89% at level 5 on two seeds and fails on the third,
+  against 92.9% for the distilled student, at about twice the cost ([Phase 5 §5](docs/phase5-writeup.md)).
 - **Memory makes the student consistent:** the GRU student's spread at level 5 is ± 0.7 against ± 6.3 without it.
 - **Training under randomization is what buys robustness** (54% → 82% under full randomization), at a cost of
   1–2 points nominally.
@@ -115,7 +119,7 @@ python scripts/brev/launch.py --run-name p4-eval --script play -- --task Drone-N
 python scripts/benchmark_table.py
 ```
 
-CPU tests (map generation, rewards, sensors, the student and DAgger pieces, the launcher): `pytest` (164 tests).
+CPU tests (map generation, rewards, sensors, the student and DAgger pieces, the launcher): `pytest` (169 tests).
 
 ## Layout
 
@@ -133,7 +137,7 @@ docs/                         one note per phase, the benchmark, setup
 
 ## Cost
 
-About 150 launches on rented L40S GPUs (Nebius, Crusoe; $1.74–2.18 per hour), roughly **$200** in all: about $120
+About 155 launches on rented L40S GPUs (Nebius, Crusoe; $1.74–2.18 per hour), roughly **$220** in all: about $140
 recorded by the launcher plus boxes that ran unrecorded. Two of those were orphaned when a Claude Code session ended
 mid-run (15 h and 17.5 h, about $70 together): the launcher dies with the session, so run `scripts/brev/reap.py`
 at the start of every session, or start launches under `nohup`. Phases 2–4 took most of the rest.
