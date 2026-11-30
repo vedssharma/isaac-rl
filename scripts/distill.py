@@ -155,6 +155,9 @@ def main(env_cfg, agent_cfg: RslRlBaseRunnerCfg) -> None:
     teacher_path, teacher_ref = fetch_teacher(args_cli.teacher_run, args_cli.teacher_checkpoint, log_dir / "teacher")
     teacher_cfg = agent_cfg.to_dict()
     teacher_cfg["obs_groups"] = {"policy": ["teacher"], "critic": ["teacher"]}
+    # The depth task's runner config is Option B's (end-to-end PPO, a CNN actor); the teacher is the obstacle task's
+    # plain MLP ActorCritic with the same hidden sizes.
+    teacher_cfg["policy"]["class_name"] = "ActorCritic"
     teacher_runner = OnPolicyRunner(env, teacher_cfg, log_dir=None, device=agent_cfg.device)
     teacher_runner.load(str(teacher_path))
     teacher = teacher_runner.get_inference_policy(device=device)
